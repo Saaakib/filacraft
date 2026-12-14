@@ -1085,7 +1085,9 @@ export default function App() {
             heroSlides={heroSlides}
             setHeroSlides={setHeroSlides}
             orders={orders}
+            setOrders={setOrders}
             inquiries={inquiries}
+            setInquiries={setInquiries}
             cloudStatus={cloudStatus}
             onForceCloudSync={syncAllToCloudNow}
             showToast={showToast}
@@ -2312,7 +2314,9 @@ function AdminPortal({
   heroSlides,
   setHeroSlides,
   orders,
+  setOrders,
   inquiries,
+  setInquiries,
   cloudStatus,
   onForceCloudSync,
   showToast,
@@ -3063,37 +3067,114 @@ ${blogs
       {activeTab === 'orders' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-amber-300">Customer Orders ({orders.length})</h3>
-            {orders.map((ord) => (
-              <div key={ord.id} className="p-5 rounded-2xl bg-[#13110F] border border-stone-800 space-y-2">
-                <div className="flex justify-between text-sm font-bold">
-                  <span className="text-amber-400">{ord.id}</span>
-                  <span>{formatPrice(ord.total)}</span>
-                </div>
-                <div className="text-sm text-stone-200">
-                  {ord.customerName} ({ord.phone})
-                </div>
-                <div className="text-xs text-stone-400">{ord.address}</div>
-                <div className="pt-2 border-t border-stone-800/80 text-xs text-stone-300">
-                  {ord.items?.map((i, idx) => (
-                    <div key={idx}>
-                      • {i.title} × {i.qty} {i.customNote ? `[${i.customNote}]` : ''}
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-amber-300">Customer Orders ({orders.length})</h3>
+              {orders.length > 0 && (
+                <button
+                  onClick={() => {
+                    setOrders([]);
+                    showToast('All orders cleared from cloud & dashboard.');
+                  }}
+                  className="text-xs px-3 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500 hover:text-white transition-all"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+            {orders.length === 0 ? (
+              <p className="text-sm text-stone-400">No active customer orders right now.</p>
+            ) : (
+              orders.map((ord) => (
+                <div key={ord.id} className="p-5 rounded-2xl bg-[#13110F] border border-stone-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                    <div className="flex items-center gap-2">
+                      <span className="text-amber-400">{ord.id}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                        {ord.status || 'Confirmed'}
+                      </span>
                     </div>
-                  ))}
+                    <div className="flex items-center gap-2">
+                      <span>{formatPrice(ord.total)}</span>
+                      <button
+                        onClick={() => {
+                          setOrders((prev) =>
+                            prev.map((o) =>
+                              o.id === ord.id
+                                ? { ...o, status: o.status === 'Delivered' ? 'Confirmed' : 'Delivered' }
+                                : o
+                            )
+                          );
+                          showToast(`Order ${ord.id} status updated!`);
+                        }}
+                        title="Toggle Delivered Status"
+                        className="p-1.5 rounded-lg bg-stone-900 border border-stone-700 hover:border-emerald-400 text-emerald-400"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setOrders((prev) => prev.filter((o) => o.id !== ord.id));
+                          showToast(`Order ${ord.id} deleted permanently.`);
+                        }}
+                        title="Delete Order"
+                        className="p-1.5 rounded-lg bg-stone-900 border border-stone-700 hover:border-red-400 text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="text-sm text-stone-200">
+                    {ord.customerName} ({ord.phone})
+                  </div>
+                  <div className="text-xs text-stone-400">{ord.address}</div>
+                  <div className="pt-2 border-t border-stone-800/80 text-xs text-stone-300">
+                    {ord.items?.map((i, idx) => (
+                      <div key={idx}>
+                        • {i.title} × {i.qty} {i.customNote ? `[${i.customNote}]` : ''}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
 
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-amber-300">Custom Commission Inquiries ({inquiries.length})</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-amber-300">
+                Custom Commission Inquiries ({inquiries.length})
+              </h3>
+              {inquiries.length > 0 && (
+                <button
+                  onClick={() => {
+                    setInquiries([]);
+                    showToast('All custom inquiries cleared.');
+                  }}
+                  className="text-xs px-3 py-1 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500 hover:text-white transition-all"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
             {inquiries.length === 0 ? (
               <p className="text-sm text-stone-400">No custom commission requests submitted yet.</p>
             ) : (
               inquiries.map((inq) => (
                 <div key={inq.id} className="p-5 rounded-2xl bg-[#13110F] border border-stone-800 space-y-1.5">
-                  <div className="text-sm font-bold text-stone-100">
-                    {inq.name} — <span className="text-amber-400">{inq.projectType}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-bold text-stone-100">
+                      {inq.name} — <span className="text-amber-400">{inq.projectType}</span>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setInquiries((prev) => prev.filter((item) => item.id !== inq.id));
+                        showToast('Inquiry deleted.');
+                      }}
+                      title="Delete Inquiry"
+                      className="p-1.5 rounded-lg bg-stone-900 border border-stone-700 hover:border-red-400 text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <div className="text-xs text-stone-400">{inq.phone} • {inq.createdAt}</div>
                   <p className="text-xs text-stone-300 pt-1">{inq.message}</p>
