@@ -45,6 +45,58 @@ const STUDIO_INFO = {
 };
 
 // ============================================================================
+// SUPABASE CLOUD DATABASE CONFIGURATION (Live Connected)
+// ============================================================================
+const SUPABASE_URL = 'https://zcjnayjnphinbnlesmdl.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_mbMTJs9UwqejCV0MZE1eYw_doTkFbSy';
+
+const isSupabaseConfigured = () =>
+  SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 20;
+
+async function cloudFetchStore(key) {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/filacraft_store?id=eq.${encodeURIComponent(key)}&select=data`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return rows?.[0]?.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function cloudSaveStore(key, data) {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/filacraft_store`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates'
+      },
+      body: JSON.stringify({
+        id: key,
+        data,
+        updated_at: new Date().toISOString()
+      })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// ============================================================================
 // INITIAL SEED DATA (100% Editable via the Admin Portal)
 // ============================================================================
 
@@ -606,48 +658,86 @@ export default function App() {
 
   // Toast Notification Banner (No alert() used anywhere)
   const [toast, setToast] = useState(null);
+  const [cloudReady, setCloudReady] = useState(false);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Sync state changes to localStorage
+  // Initial Cloud Hydration (Loads global catalog, blogs, slides & orders across all devices)
+  useEffect(() => {
+    let active = true;
+    async function loadFromCloud() {
+      if (!isSupabaseConfigured()) {
+        setCloudReady(true);
+        return;
+      }
+      const [cCats, cProds, cBlogs, cSlides, cOrders, cInq] = await Promise.all([
+        cloudFetchStore('categories'),
+        cloudFetchStore('products'),
+        cloudFetchStore('blogs'),
+        cloudFetchStore('slides'),
+        cloudFetchStore('orders'),
+        cloudFetchStore('inquiries')
+      ]);
+      if (!active) return;
+      if (Array.isArray(cCats) && cCats.length) setCustomCategories(cCats);
+      if (Array.isArray(cProds) && cProds.length) setProducts(cProds);
+      if (Array.isArray(cBlogs) && cBlogs.length) setBlogs(cBlogs);
+      if (Array.isArray(cSlides) && cSlides.length) setHeroSlides(cSlides);
+      if (Array.isArray(cOrders)) setOrders(cOrders);
+      if (Array.isArray(cInq)) setInquiries(cInq);
+      setCloudReady(true);
+    }
+    loadFromCloud();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync state changes to localStorage & Supabase Cloud
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_categories_v1', JSON.stringify(customCategories));
     } catch {}
-  }, [customCategories]);
+    if (cloudReady) cloudSaveStore('categories', customCategories);
+  }, [customCategories, cloudReady]);
 
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_products_v1', JSON.stringify(products));
     } catch {}
-  }, [products]);
+    if (cloudReady) cloudSaveStore('products', products);
+  }, [products, cloudReady]);
 
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_blogs_v1', JSON.stringify(blogs));
     } catch {}
-  }, [blogs]);
+    if (cloudReady) cloudSaveStore('blogs', blogs);
+  }, [blogs, cloudReady]);
 
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_slides_v1', JSON.stringify(heroSlides));
     } catch {}
-  }, [heroSlides]);
+    if (cloudReady) cloudSaveStore('slides', heroSlides);
+  }, [heroSlides, cloudReady]);
 
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_orders_v1', JSON.stringify(orders));
     } catch {}
-  }, [orders]);
+    if (cloudReady) cloudSaveStore('orders', orders);
+  }, [orders, cloudReady]);
 
   useEffect(() => {
     try {
       localStorage.setItem('filacraft_inquiries_v1', JSON.stringify(inquiries));
     } catch {}
-  }, [inquiries]);
+    if (cloudReady) cloudSaveStore('inquiries', inquiries);
+  }, [inquiries, cloudReady]);
 
   // Auto-advance 10-Slide Hero Showcase every 6.5 seconds
   useEffect(() => {
