@@ -659,10 +659,30 @@ export default function App() {
   // Toast Notification Banner (No alert() used anywhere)
   const [toast, setToast] = useState(null);
   const [cloudReady, setCloudReady] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState('checking'); // 'checking' | 'connected' | 'table_missing'
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
+  };
+
+  // Manual Force Sync helper so existing PC data pushes immediately to Supabase
+  const syncAllToCloudNow = async () => {
+    const ok = await cloudSaveStore('products', products);
+    if (ok) {
+      await Promise.all([
+        cloudSaveStore('categories', customCategories),
+        cloudSaveStore('blogs', blogs),
+        cloudSaveStore('slides', heroSlides),
+        cloudSaveStore('orders', orders),
+        cloudSaveStore('inquiries', inquiries)
+      ]);
+      setCloudStatus('connected');
+      showToast('Synced! Now all mobile devices will see your latest products & blogs.');
+    } else {
+      setCloudStatus('table_missing');
+      showToast('Supabase table "filacraft_store" not found! Run the SQL query in Supabase first.', 'error');
+    }
   };
 
   // Initial Cloud Hydration (Loads global catalog, blogs, slides & orders across all devices)
@@ -672,6 +692,21 @@ export default function App() {
       if (!isSupabaseConfigured()) {
         setCloudReady(true);
         return;
+      }
+      try {
+        const probe = await fetch(
+          `${SUPABASE_URL}/rest/v1/filacraft_store?select=id&limit=1`,
+          {
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+            }
+          }
+        );
+        if (!active) return;
+        setCloudStatus(probe.ok ? 'connected' : 'table_missing');
+      } catch {
+        if (active) setCloudStatus('table_missing');
       }
       const [cCats, cProds, cBlogs, cSlides, cOrders, cInq] = await Promise.all([
         cloudFetchStore('categories'),
@@ -1051,6 +1086,8 @@ export default function App() {
             setHeroSlides={setHeroSlides}
             orders={orders}
             inquiries={inquiries}
+            cloudStatus={cloudStatus}
+            onForceCloudSync={syncAllToCloudNow}
             showToast={showToast}
             onExitAdmin={() => navigateTo('home')}
           />
@@ -2276,6 +2313,8 @@ function AdminPortal({
   setHeroSlides,
   orders,
   inquiries,
+  cloudStatus,
+  onForceCloudSync,
   showToast,
   onExitAdmin
 }) {
@@ -2516,10 +2555,19 @@ ${blogs
       {/* Admin Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-stone-800">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">
               AUTHENTICATED STUDIO
             </span>
+            {cloudStatus === 'connected' ? (
+              <span className="px-2.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold">
+                ● CLOUD LIVE SYNCED
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-md bg-red-500/15 border border-red-500/40 text-red-300 text-[11px] font-bold">
+                ● CLOUD TABLE MISSING (RUN SQL)
+              </span>
+            )}
             <span className="text-xs text-stone-400">SEO Health Score: {avgSeoScore}%</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-stone-50 mt-1">
@@ -2528,6 +2576,12 @@ ${blogs
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={onForceCloudSync}
+            className="px-3.5 py-2 rounded-xl bg-sky-500/20 border border-sky-500/40 text-xs font-bold text-sky-300 hover:bg-sky-500 hover:text-stone-950 transition-all"
+          >
+            Sync to All Mobiles Now
+          </button>
           <button
             onClick={handleExportBackup}
             title="Download all your products, blogs, and slides as a safe backup file"
